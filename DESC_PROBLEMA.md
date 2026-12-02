@@ -76,7 +76,7 @@ Donde cada componente evalúa un tipo de conflicto:
 
 * $P_{prof}$: Cantidad de pares de asignaturas que un mismo profesor dicta al mismo tiempo (solapadas).
 
-* $P_{asig}$: Cantidad de pares de asignaturas de un mismo nivel que se solapan.
+* $P_{asig}$: Cantidad de pares de sesiones solapadas con estudiantes potencialmente comunes (ver compatibilidad curricular al final).
 
 * $P_{vent}$: Tiempo total (en bloques) entre clases (ventanas libres).
 
@@ -107,4 +107,23 @@ $$
 Esta función $F(H) \in (0, 1]$ se utilizará para medir qué tan apto es un individuo $H$ para pasar sus genes a la siguiente generación.
 
 ### Actualización avance 2
-Se amplía el vector con P_disp (indisponibilidad), P_cap (matrícula superior a 65), P_tipo (laboratorio incompatible), P_pref (preferencia mañana/tarde). Las restricciones duras son P_prof, P_asig, P_sal, P_disp, P_cap y P_tipo. La distancia anterior se reemplaza por D = H + B/(1+B), con H igual a la suma de las infracciones duras y B = sqrt(0.05 P_vent² + 0.05 P_pref²). Se conserva F = 1/(1+D). Esta prioridad garantiza que el número de infracciones duras prevalezca sobre las blandas. Los supuestos sintéticos están documentados en README.md.
+Se amplía el vector con P_disp (indisponibilidad), P_cap (matrícula superior a la capacidad de la sala asignada), P_tipo (laboratorio incompatible), P_pref (preferencia mañana/tarde). Las restricciones duras son P_prof, P_asig, P_sal, P_disp, P_cap y P_tipo. La distancia anterior se reemplaza por D = H + B/(1+B), con H igual a la suma de las infracciones duras y B = sqrt(0.05 P_vent² + 0.05 P_pref²). Se conserva F = 1/(1+D). Esta prioridad garantiza que el número de infracciones duras prevalezca sobre las blandas. Los supuestos sintéticos están documentados en README.md.
+
+
+## Actualización de salas y grupos
+Las capacidades se definen por sala en `src/domain.py`. Los laboratorios de Química, Electromagnetismo y Sistemas Operativos se programan una vez por semana por estudiante, dividiendo cada sección en grupos equilibrados que no superen el aforo permitido. Química utiliza LAB-Q; Electromagnetismo, LAB-F; Sistemas Operativos y los demás cursos prácticos de informática modelados, LAB-E1 o LAB-E2. Los grupos conservan el docente y nivel de su sección, y el cromosoma incluye una asignación independiente por grupo. Las matrículas siguen siendo sintéticas; el número de genes es variable.
+
+## Actualización de duraciones y límite de salida
+Las sesiones duran 2 o 3 bloques. Las secciones flexibles utilizan tres posiciones de cromosoma con duraciones (3,3,0) o (2,2,2); duración 0 significa posición inactiva. Ambas alternativas conservan seis bloques. El límite de salida se modela mediante P_tarde = suma por nivel de max(0, días distintos con fin en bloque 14 o posterior - 3). Se incorpora a H como restricción dura. El límite se aplica a toda la generación. Se permiten coincidencias compatibles según las reglas curriculares.
+
+Las duraciones se extraen de filas consecutivas del Excel. Las parejas de tres bloques solo se dividen si la variante reduce infracciones duras. IA mantiene una sesión de tres bloques por sección.
+
+
+### Compatibilidad curricular
+Las relaciones de prerrequisito identificadas de la malla ICI 2057-1 se registran en `src/prerrequisitos.py` y se extienden transitivamente. Dentro de un nivel, P_asig no penaliza dos secciones diferentes de un mismo ramo ni dos ramos vinculados por un prerrequisito. En cambio, se penalizan ramos distintos no vinculados, incluso con diferente sección, debido a la posibilidad de mezcla de estudiantes. Se mantienen incompatibles todos los grupos de una misma sección y su teoría. Los choques de profesor y sala se evalúan por separado. Los niveles distintos conservan la independencia anterior; las ventanas se aproximan mediante la ocupación conjunta del nivel y no por estudiante. No se dispone de matrículas individuales ni se modelan excepciones de prerrequisitos.
+
+### Ajuste de jornada y Sistemas Operativos
+La jornada se limita a 15 bloques (08:10 a 19:20), conservando el máximo de tres días tardíos por nivel. Sistemas Operativos mantiene una única sección teórica de tres bloques y dos grupos prácticos de dos bloques, con el mismo docente de la sección S1 y matrícula sintética de 61 estudiantes. El Excel original se conserva.
+
+### Parejas paralelas y separación de docentes del nivel 2
+Según el horario institucional, las tres sesiones de Cálculo en Varias Variables S1 se emparejan con las de Ecuaciones Diferenciales S2, y las de Cálculo S2 con Ecuaciones S1. Cada pareja comparte día y bloque, con profesores y salas diferentes. Se permite esa coincidencia en P_asig; el estudiante que curse ambos ramos puede elegir S1 de ambos o S2 de ambos. Se conservan todas las sesiones. En Estructura de Datos, Gilberto Gutiérrez imparte teoría y Martita Muñoz las dos prácticas semanales por grupo. El AG sincroniza las parejas y, después de la evolución, reubica sesiones conflictivas mediante una búsqueda local que solo acepta reducciones de infracciones duras. Las parejas se reubican juntas.

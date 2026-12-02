@@ -1,7 +1,7 @@
 """
 Interfaz de Usuario y Menú Funcional para EvoSchedule.
 Implementa el prototipo interactivo de la interfaz de usuario:
-- Tratamiento homogéneo de asignaturas (m=45 genes)
+- Sesiones teóricas y grupos de laboratorio
 - Menú modular con navegación intuitiva
 - Exploración de datos (catálogo, docentes, infraestructura)
 - Baseline oficial exclusivo: Algoritmo Voraz (Greedy)
@@ -74,7 +74,7 @@ class EvoScheduleApp:
 
     def ver_datos_campus(self):
         print("\n--- RESUMEN DE DATOS DEL CAMPUS ---")
-        print(f"Total Asignaturas Oficiales: {self.eda['total_asignaturas']} (90 sesiones atómicas de 2 bloques)")
+        print(f"Total Asignaturas Oficiales: {self.eda['total_asignaturas']} ({len(self.asignaturas)} posiciones de sesión (2 o 3 bloques))")
         print(f"Total Docentes: {self.eda['total_profesores']}")
         print(f"Total Salas Disponibles: {self.eda['total_salas']}")
         print(f"Aulas: {', '.join(self.salas)}")
@@ -83,7 +83,7 @@ class EvoScheduleApp:
     def ver_docentes_distribucion(self):
         print("\n--- TOP DOCENTES CON MAYOR CARGA ---")
         for doc, carga in self.eda["top_profesores_carga"]:
-            print(f" • {doc:<35} : {carga} asignaturas")
+            print(f" • {doc:<35} : {carga} posiciones de sesión")
 
         print("\n--- ASIGNATURAS POR NIVEL ---")
         for niv, cant in self.eda["distribucion_por_nivel"].items():
@@ -107,10 +107,10 @@ class EvoScheduleApp:
         print(f" - Fitness F(H):        {res['fitness']:.6f}")
         print(f" - Distancia D(H):      {res['distancia']:.2f}")
         print(f" - Choques Docente:     {p_gr['P_prof']}")
-        print(f" - Choques Nivel:       {p_gr['P_asig']}")
+        print(f" - Choques Estudiantes:       {p_gr['P_asig']}")
         print(f" - Ventanas Libres:     {p_gr['P_vent']}")
         print(f" - Choques de Sala:     {p_gr['P_sal']}")
-        print(f" - Disponibilidad/capacidad/tipo/preferencias: {[p_gr[k] for k in ('P_disp','P_cap','P_tipo','P_pref')]}")
+        print(f" - Disponibilidad/capacidad/tipo/preferencias: {[p_gr[k] for k in ('P_disp','P_cap','P_tipo','P_pref','P_tarde')]}")
         print(f" - Estado del Horario:  {estado_gr}")
         input("\nPresione Enter para volver al menú...")
 
@@ -146,7 +146,7 @@ class EvoScheduleApp:
         print(f"\n[+] Configuración activa:")
         print(f"    - N={pob}, Generaciones fijas={gens}, Elitismo E={elitismo}, Torneo k={k_torneo}")
         print(f"    - Cruce={tasa_cruce:.2f}, Mutación={tasa_mutacion:.2f}, Semilla={'Aleatoria' if seed is None else seed}")
-        print(f"    - Escenario: 90 sesiones atómicas de 2 bloques en 16 bloques pedagógicos")
+        print(f"    - Escenario: {len(self.asignaturas)} posiciones de sesión (2 o 3 bloques) en 15 bloques pedagógicos")
 
         ag = AlgoritmoGenetico(
             asignaturas=self.asignaturas,
@@ -157,7 +157,7 @@ class EvoScheduleApp:
             tasa_mutacion=tasa_mutacion,
             elitismo=elitismo,
             k_torneo=k_torneo,
-            total_bloques=16,
+            total_bloques=15,
             dias=5,
             seed=seed
         )
@@ -192,7 +192,7 @@ class EvoScheduleApp:
                 self.salas,
                 self.evaluador,
                 tam_poblacion=60,
-                total_bloques=16
+                total_bloques=15
             )
             res = ag.evolucionar(num_generaciones=25, verbose=False)
             self.mejor_horario = res["mejor_individuo"]
@@ -226,7 +226,7 @@ class EvoScheduleApp:
         datos_export = []
         dias_nombres = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]
 
-        for g in self.mejor_horario.genes:
+        for g in self.mejor_horario.sesiones_activas:
             datos_export.append({
                 "id_asignatura": g.id_asig,
                 "asignatura": g.asignatura,
@@ -236,7 +236,8 @@ class EvoScheduleApp:
                 "dia_nombre": dias_nombres[g.dia - 1] if 1 <= g.dia <= 5 else "N/A",
                 "bloque": g.bloque,
                 "duracion": g.duracion,
-                "sala": g.sala
+                "sala": g.sala,
+                "grupo": g.grupo, "estudiantes": g.estudiantes, "ramo": g.ramo, "seccion": g.seccion
             })
 
         with open(salida_path, "w", encoding="utf-8") as f:
@@ -248,7 +249,7 @@ class EvoScheduleApp:
                     "p_asig": self.mejor_horario.penalizaciones[1],
                     "p_vent": self.mejor_horario.penalizaciones[2],
                     "p_sal": self.mejor_horario.penalizaciones[3],
-                    "p_disp": self.mejor_horario.penalizaciones[4], "p_cap": self.mejor_horario.penalizaciones[5], "p_tipo": self.mejor_horario.penalizaciones[6], "p_pref": self.mejor_horario.penalizaciones[7],
+                    "p_disp": self.mejor_horario.penalizaciones[4], "p_cap": self.mejor_horario.penalizaciones[5], "p_tipo": self.mejor_horario.penalizaciones[6], "p_pref": self.mejor_horario.penalizaciones[7], "p_tarde": self.mejor_horario.penalizaciones[8],
                 },
                 "total_asignaturas": len(datos_export),
                 "horario": datos_export

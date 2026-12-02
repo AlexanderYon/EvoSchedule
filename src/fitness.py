@@ -3,7 +3,7 @@ Módulo de cálculo de penalizaciones, distancia al origen y función de aptitud
 para EvoSchedule, con la formulación actualizada de DESC_PROBLEMA.md.
 
 Formulación:
-- P(H) = [P_prof, P_asig, P_vent, P_sal, P_disp, P_cap, P_tipo, P_pref]
+- P(H) = [P_prof, P_asig, P_vent, P_sal, P_disp, P_cap, P_tipo, P_pref, P_tarde]
 - D(H) = H + B/(1+B), con H infracciones duras y B penalización blanda.
 - F(H) = 1 / (1 + D(H))
 """
@@ -11,7 +11,7 @@ Formulación:
 import math
 from typing import Tuple, Dict, List
 from collections import defaultdict
-from src.domain import Horario, Asignacion
+from src.domain import Horario, Asignacion, CAPACIDADES, LABORATORIOS, dias_tardios, MAX_DIAS_TARDIOS, docentes_de
 
 
 class FitnessEvaluator:
@@ -34,26 +34,29 @@ class FitnessEvaluator:
     # ===========================================================
     def evaluar_penalizaciones(self, horario: Horario) -> Tuple[int, ...]:
         """
-        Calcula las ocho penalizaciones del modelo.
+        Calcula las nueve penalizaciones del modelo.
         Implementado de manera eficiente mediante agrupaciones indexadas por día y entidad.
         """
-        genes = horario.genes
+        genes = horario.sesiones_activas
 
         # 1. P_prof: Solapamiento de un mismo profesor en el mismo bloque y día
         p_prof = 0
         prof_dia_map: Dict[Tuple[str, int], List[Asignacion]] = defaultdict(list)
         for g in genes:
-            prof_dia_map[(g.profesor, g.dia)].append(g)
+            for profesor in docentes_de(g.profesor):
+                prof_dia_map[(profesor, g.dia)].append(g)
 
+        pares_prof = set()
         for (prof, dia), lista in prof_dia_map.items():
             n = len(lista)
             if n > 1:
                 for i in range(n):
                     for j in range(i + 1, n):
                         if lista[i].solapa_con(lista[j]):
-                            p_prof += 1
+                            pares_prof.add(tuple(sorted((id(lista[i]), id(lista[j])))))
+        p_prof = len(pares_prof)
 
-        # 2. P_asig: Solapamiento de asignaturas del mismo nivel académico
+        # 2. P_asig: Solapamiento de sesiones con estudiantes potencialmente comunes
         # 3. P_vent: Ventanas libres entre clases para los estudiantes de un mismo nivel
         p_asig = 0
         p_vent = 0
@@ -67,7 +70,7 @@ class FitnessEvaluator:
             if n > 1:
                 for i in range(n):
                     for j in range(i + 1, n):
-                        if lista[i].solapa_con(lista[j]):
+                        if lista[i].comparte_estudiantes(lista[j]) and lista[i].solapa_con(lista[j]):
                             p_asig += 1
 
             # Evaluar P_vent (bloques libres entre la primera y la última clase del día)
@@ -100,13 +103,15 @@ class FitnessEvaluator:
 
         extras = [self.restricciones_sesion(g) for g in genes]
         p_disp, p_cap, p_tipo, p_pref = (sum(e[i] for e in extras) for i in range(4))
-        return (p_prof, p_asig, p_vent, p_sal, p_disp, p_cap, p_tipo, p_pref)
+        p_tarde = sum(max(0, len(dias) - MAX_DIAS_TARDIOS) for dias in dias_tardios(genes).values())
+        return (p_prof, p_asig, p_vent, p_sal, p_disp, p_cap, p_tipo, p_pref, p_tarde)
 
     @staticmethod
     def restricciones_sesion(g):
         """Disponibilidad, capacidad, tipo de sala y preferencia (en ese orden)."""
-        return (int(g.dia == g.dia_no_disponible), int(g.estudiantes > 65),
-                int(g.requiere_lab and not g.sala.startswith(("LAB-", "LC"))),
+        return (int(g.dia == g.dia_no_disponible), int(g.estudiantes > CAPACIDADES.get(g.sala, 0)),
+                int(g.sala not in g.salas_permitidas if g.salas_permitidas else
+                    g.requiere_lab and g.sala not in LABORATORIOS),
                 int((g.bloque <= 8) != g.prefiere_manana))
 
 
@@ -121,11 +126,12 @@ class FitnessEvaluator:
 
         # esta es la fórmula que se definió en el modelo
         w_prof, w_asig, w_vent, w_sal = self.weights
-        p_prof, p_asig, p_vent, p_sal, p_disp, p_cap, p_tipo, p_pref = penalizaciones
+        p_prof, p_asig, p_vent, p_sal, p_disp, p_cap, p_tipo, p_pref = penalizaciones[:8]
+        p_tarde = penalizaciones[8] if len(penalizaciones) > 8 else 0
 
         # Prioridad estricta: la parte blanda está acotada a [0, 1).
         # Cada violación dura aumenta la distancia al menos una unidad.
-        duros = p_prof + p_asig + p_sal + p_disp + p_cap + p_tipo
+        duros = p_prof + p_asig + p_sal + p_disp + p_cap + p_tipo + p_tarde
         blando = math.sqrt(w_vent * p_vent ** 2 + 0.05 * p_pref ** 2)
         return duros + blando / (1 + blando)
 

@@ -1,8 +1,8 @@
 """
 Módulo del Algoritmo Genético (AG) para EvoSchedule.
 Implementa el motor evolutivo para optimizar la asignación de horarios universitarios:
-- Cromosoma de m genes (90 sesiones atómicas, 2 por cada asignatura, duración = 2 bloques)
-- Inicialización de población estocástica alineada a módulos pedagógicos (bloques 1, 3, 5, 7)
+- Cromosoma de m genes (sesiones teóricas y grupos prácticos, duración de 2 o 3 bloques)
+- Inicialización estocástica con inicios válidos según duración
 - Selección por torneo (k=3)
 - Cruzamiento uniforme
 - Mutación estocástica (día, bloque o sala)
@@ -16,8 +16,9 @@ try:
 except ImportError:
     base = tools = None  # Respaldo original si DEAP no está instalado.
 from typing import List, Dict, Any, Tuple
-from src.domain import Horario, Asignacion
+from src.domain import TOTAL_BLOQUES, Horario, Asignacion, salas_compatibles, bloques_validos, BLOQUE_TARDIO, MAX_DIAS_TARDIOS
 from src.fitness import FitnessEvaluator
+from src.ubicacion import buscar_ubicacion
 
 
 class AlgoritmoGenetico:
@@ -31,7 +32,7 @@ class AlgoritmoGenetico:
         tasa_mutacion: float = 0.05, # probabilidad de que cada gen individual mute
         elitismo: int = 2, # se seleccionan los 2 mejores individuos de cada generación para pasar a la siguiente
         k_torneo: int = 3, # cantidad de individuos que serán seleccionados en el torneo para evaluar su aptitud
-        total_bloques: int = 16, # son 16 bloques de 45 minutos c/u
+        total_bloques: int = TOTAL_BLOQUES, # 15 bloques; fin máximo 19:20
         dias: int = 5, # asumimos que son clases solo de lunes a viernes
         seed: int = None,
         tipo_cruce: str = "uniforme" # "uniforme" o "dos_puntos"
@@ -44,11 +45,10 @@ class AlgoritmoGenetico:
         self.tasa_mutacion = tasa_mutacion
         self.elitismo = elitismo
         self.k_torneo = k_torneo
-        self.total_bloques = total_bloques
+        self.total_bloques = min(total_bloques, TOTAL_BLOQUES)
         self.dias = dias
         self.seed = seed
         self.tipo_cruce = tipo_cruce
-        self.bloques_modulo = list(range(1, self.total_bloques, 2))  # Módulos 1, 3, 5, ..., 15
 
         self.poblacion: List[Horario] = []
         self.historial: List[Dict[str, Any]] = []
@@ -75,13 +75,15 @@ class AlgoritmoGenetico:
             
             # asignarle un día, bloque y sala aleatorios
             dia = random.choice([d for d in range(1, self.dias+1) if d != asig.get("dia_no_disponible", 0)])
-            bloque = random.choice(self.bloques_modulo)
-            sala = random.choice([s for s in self.salas if not asig.get("requiere_lab") or s.startswith(("LAB-", "LC"))] or self.salas)
+            bloque = random.choice(bloques_validos(self.total_bloques, duracion))
+            sala = random.choice(salas_compatibles(self.salas, asig.get("estudiantes", 40), asig.get("requiere_lab", False), asig.get("salas_permitidas", ())) or self.salas)
 
             # agregar esa nueva asignación a la lista de genes (una asignación es un gen)
             genes.append(Asignacion(
                 id_asig=asig["id"],
                 estudiantes=asig.get("estudiantes", 40), requiere_lab=asig.get("requiere_lab", False), dia_no_disponible=asig.get("dia_no_disponible", 0), prefiere_manana=asig.get("prefiere_manana", True),
+                salas_permitidas=asig.get("salas_permitidas", ()), grupo=asig.get("grupo", ""), flexible=asig.get("flexible", ""), posicion_flexible=asig.get("posicion_flexible", 0),
+                ramo=asig.get("ramo", ""), seccion=asig.get("seccion"), paralelo=asig.get("paralelo", ""),
                 asignatura=asig["nombre"],
                 profesor=asig["profesor"],
                 nivel=asig["nivel"],
@@ -90,7 +92,9 @@ class AlgoritmoGenetico:
                 bloque=bloque,
                 sala=sala
             ))
-        return Horario(genes=genes)
+        horario = Horario(genes=genes)
+        self.normalizar(horario)
+        return horario
 
     # ===========================================================
     #       Crear población inicial
@@ -182,12 +186,160 @@ class AlgoritmoGenetico:
                 
                 # hacer las mutaciones según el resultado anterior
                 if opcion in ["bloque", "todo"]:
-                    gen.bloque = random.choice(self.bloques_modulo)
+                    gen.bloque = random.choice(bloques_validos(self.total_bloques, gen.duracion))
                 if opcion in ["dia", "todo"]:
                     gen.dia = random.choice([d for d in range(1, self.dias+1) if d != gen.dia_no_disponible])
                 if opcion in ["sala", "todo"]:
-                    gen.sala = random.choice([s for s in self.salas if not gen.requiere_lab or s.startswith(("LAB-", "LC"))] or self.salas)
+                    gen.sala = random.choice(salas_compatibles(self.salas, gen.estudiantes, gen.requiere_lab, gen.salas_permitidas) or self.salas)
 
+
+        self.normalizar(individuo)
+
+    def normalizar(self, horario):
+        """Mantiene la carga de las secciones flexibles y un máximo de tres días tardíos por nivel."""
+        from collections import Counter, defaultdict
+        formatos = {g.flexible: g.duracion == 2 for g in horario.genes
+                    if g.flexible and g.posicion_flexible == 1}
+        for g in horario.genes:
+            if g.flexible:
+                g.duracion = 2 if formatos[g.flexible] else (3 if g.posicion_flexible < 3 else 0)
+            if g.duracion and g.bloque + g.duracion - 1 > self.total_bloques:
+                g.bloque = self.total_bloques - g.duracion + 1
+        # Los seis pares del Excel se comportan como unidades de horario:
+        # conservan sus salas y docentes, pero comparten día y bloque.
+        pares = defaultdict(list)
+        for g in horario.sesiones_activas:
+            if g.paralelo:
+                pares[g.paralelo].append(g)
+        for par in pares.values():
+            if len(par) != 2:
+                raise ValueError("Pareja paralela incompleta")
+            a, b = sorted(par, key=lambda x: x.ramo)
+            dias = [d for d in range(1, self.dias+1)
+                    if d not in (a.dia_no_disponible, b.dia_no_disponible)]
+            a.dia = a.dia if a.dia in dias else random.choice(dias)
+            b.dia, b.bloque = a.dia, a.bloque
+            if a.sala == b.sala:
+                b.sala = random.choice([s for s in salas_compatibles(self.salas, b.estudiantes, b.requiere_lab, b.salas_permitidas) if s != a.sala])
+        tardias = defaultdict(Counter)
+        for g in horario.sesiones_activas:
+            if g.bloque + g.duracion - 1 >= BLOQUE_TARDIO:
+                tardias[g.nivel][g.dia] += 1
+        permitidos = {nivel: {d for d, _ in cuenta.most_common(MAX_DIAS_TARDIOS)}
+                      for nivel, cuenta in tardias.items()}
+        movidos = set()
+        for g in horario.sesiones_activas:
+            if g.bloque + g.duracion - 1 >= BLOQUE_TARDIO and g.dia not in permitidos[g.nivel]:
+                if g.paralelo and g.paralelo not in movidos:
+                    bloque = random.choice(bloques_validos(min(self.total_bloques, BLOQUE_TARDIO-1), g.duracion))
+                    for miembro in pares[g.paralelo]:
+                        miembro.bloque = bloque
+                    movidos.add(g.paralelo)
+                elif not g.paralelo:
+                    g.bloque = random.choice(bloques_validos(min(self.total_bloques, BLOQUE_TARDIO-1), g.duracion))
+
+    def intentar_division(self, horario):
+        """Solo divide una pareja de tres bloques si reduce las infracciones duras.
+
+        La población evoluciona con el formato del Excel; se prueba esta alternativa
+        sobre el mejor horario encontrado, sin alterar las horas de ninguna sección.
+        """
+        from collections import defaultdict
+        grupos = defaultdict(list)
+        for g in horario.genes:
+            if g.flexible:
+                grupos[g.flexible].append(g)
+        mejor = horario
+        for clave in grupos:
+            if not mejor.duros:
+                break
+            originales = [g for g in mejor.genes if g.flexible == clave]
+            if sorted(g.duracion for g in originales) != [0, 3, 3]:
+                continue
+            def reubicar(dividir):
+                candidato = mejor.clonar()
+                parte = [g for g in candidato.genes if g.flexible == clave]
+                for g in parte:
+                    g.duracion = 2 if dividir else (3 if g.posicion_flexible < 3 else 0)
+                for g in parte:
+                    if not g.duracion:
+                        continue
+                    otros = [x for x in candidato.sesiones_activas if x is not g]
+                    tardes = {x.dia for x in otros if x.nivel == g.nivel and x.bloque+x.duracion-1 >= BLOQUE_TARDIO}
+                    opciones = salas_compatibles(self.salas, g.estudiantes, g.requiere_lab, g.salas_permitidas) or self.salas
+                    mejor_slot, mejor_costo = None, float('inf')
+                    for dia in range(1, self.dias+1):
+                        if dia == g.dia_no_disponible:
+                            continue
+                        for bloque in bloques_validos(self.total_bloques, g.duracion):
+                            if bloque+g.duracion-1 >= BLOQUE_TARDIO and dia not in tardes and len(tardes) >= MAX_DIAS_TARDIOS:
+                                continue
+                            coinciden = [x for x in otros if x.dia == dia and x.bloque < bloque+g.duracion and bloque < x.bloque+x.duracion]
+                            base = sum(int(x.comparte_estudiantes(g))+int(x.comparte_docente(g)) for x in coinciden)*100 + int((bloque<=8) != g.prefiere_manana)
+                            for sala in opciones:
+                                costo = base + 100*sum(x.sala == sala for x in coinciden)
+                                if costo < mejor_costo:
+                                    mejor_slot, mejor_costo = (dia,bloque,sala), costo
+                    if mejor_slot:
+                        g.dia,g.bloque,g.sala = mejor_slot
+                self.normalizar(candidato)
+                self.evaluador.evaluar(candidato)
+                return candidato
+            intacto = reubicar(False)
+            dividido = reubicar(True)
+            if dividido.duros < min(mejor.duros, intacto.duros):
+                mejor = dividido
+            elif intacto.fitness > mejor.fitness:
+                mejor = intacto
+        return mejor
+
+    def reparar_choques(self, horario, max_pasadas=4):
+        """Reubica sesiones conflictivas al final de la evolución.
+
+        Solo conserva cambios que disminuyen el número de infracciones duras.
+        Las parejas paralelas se trasladan juntas; no elimina clases ni horas.
+        """
+        from collections import defaultdict
+        grupos = defaultdict(list)
+        for g in horario.sesiones_activas:
+            grupos[g.paralelo or g.id_asig].append(g)
+        for _ in range(max_pasadas):
+            if not horario.duros:
+                break
+            mejoro = False
+            activas = horario.sesiones_activas
+            conflictos = defaultdict(int)
+            for i, a in enumerate(activas):
+                for b in activas[i+1:]:
+                    if a.solapa_con(b):
+                        n = int(a.comparte_docente(b)) + int(a.comparte_estudiantes(b)) + int(a.sala == b.sala)
+                        if n:
+                            conflictos[a.paralelo or a.id_asig] += n
+                            conflictos[b.paralelo or b.id_asig] += n
+            for clave in sorted(conflictos, key=conflictos.get, reverse=True):
+                unidad = grupos[clave]
+                ids = {g.id_asig for g in unidad}
+                otros = [g for g in activas if g.id_asig not in ids]
+                ubicacion = buscar_ubicacion(unidad, otros, self.salas, self.total_bloques, self.dias)
+                if ubicacion is None:
+                    continue
+                anteriores = [(g.dia, g.bloque, g.sala) for g in unidad]
+                duros = horario.duros
+                dia, bloque, salas = ubicacion
+                for g, sala in zip(unidad, salas):
+                    g.dia, g.bloque, g.sala = dia, bloque, sala
+                self.evaluador.evaluar(horario)
+                if horario.duros < duros:
+                    mejoro = True
+                else:
+                    for g, anterior in zip(unidad, anteriores):
+                        g.dia, g.bloque, g.sala = anterior
+                    self.evaluador.evaluar(horario)
+                if not horario.duros:
+                    break
+            if not mejoro:
+                break
+        return horario
 
     # ===========================================================
     #       Evolucionar: ciclo generacional con cantidad fija
@@ -226,7 +378,13 @@ class AlgoritmoGenetico:
 
             self._registrar_generacion(gen_idx, verbose)
 
+        # La división no es un operador aleatorio: solo se acepta como reparación.
+        fitness_evolutivo = self.mejor_historico.fitness
+        self.mejor_historico = self.reparar_choques(self.mejor_historico)
+        self.mejor_historico = self.intentar_division(self.mejor_historico)
+        self.mejor_historico = self.reparar_choques(self.mejor_historico)
         return {
+            "fitness_antes_reparacion": fitness_evolutivo,
             "mejor_individuo": self.mejor_historico,
             "motor": self.motor,
             "historial": self.historial,
@@ -255,7 +413,7 @@ class AlgoritmoGenetico:
             "P_prof": p[0],
             "P_asig": p[1],
             "P_vent": p[2],
-            "P_sal": p[3], "P_disp": p[4], "P_cap": p[5], "P_tipo": p[6], "P_pref": p[7], "duros": p0.duros
+            "P_sal": p[3], "P_disp": p[4], "P_cap": p[5], "P_tipo": p[6], "P_pref": p[7], "P_tarde": p[8], "duros": p0.duros
         }
         self.historial.append(entry)
 
@@ -272,7 +430,7 @@ if __name__ == "__main__":
     sesiones, salas = loader.extraer_datos()
     evaluador = FitnessEvaluator()
     ga = AlgoritmoGenetico(sesiones, salas, evaluador, tam_poblacion=80)
-    print("Iniciando evolución del Algoritmo Genético (90 sesiones, duración=2)...")
+    print("Iniciando evolución del Algoritmo Genético (sesiones y grupos, duración variable)...")
     res = ga.evolucionar(num_generaciones=40, verbose=True)
     m = res["mejor_individuo"]
     print("=== RESULTADO AG ===")

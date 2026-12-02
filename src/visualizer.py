@@ -44,15 +44,15 @@ class Visualizer:
 
     @staticmethod
     def format_timetable(horario, nivel: int) -> str:
-        """Formatea el horario de un nivel específico en una grilla semanal legible de 16 bloques pedagógicos."""
+        """Formatea el horario de un nivel específico en una grilla semanal legible de 15 bloques pedagógicos."""
         dias = ["LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES"]
         bloques_horas = [
             "08:10-08:50", "08:50-09:30", "09:40-10:20", "10:20-11:00",
             "11:10-11:50", "11:50-12:30", "12:40-13:20", "13:20-14:00",
             "14:10-14:50", "14:50-15:30", "15:40-16:20", "16:20-17:00",
-            "17:10-17:50", "17:50-18:30", "18:40-19:20", "19:20-20:00"
+            "17:10-17:50", "17:50-18:30", "18:40-19:20"
         ]
-        total_b = 16
+        total_b = 15
         genes_nivel = horario.obtener_por_nivel(nivel)
 
         # Matriz [bloque 0..15][dia 0..4]
@@ -62,10 +62,12 @@ class Visualizer:
             d_idx = g.dia - 1
             for b in range(g.bloque, g.bloque + g.duracion):
                 if 1 <= b <= total_b and 0 <= d_idx < 5:
-                    nombre_corto = g.asignatura[:14]
-                    grilla[b - 1][d_idx] = f"{nombre_corto} ({g.sala})"
+                    nombre_corto = g.asignatura[:14] + (f" {g.grupo}" if g.grupo else "")
+                    texto = f"{nombre_corto} ({g.sala})"
+                    anterior = grilla[b - 1][d_idx]
+                    grilla[b - 1][d_idx] = texto if anterior == "---" else anterior + " / " + texto
 
-        col_w = 25
+        col_w = max(25, max(len(c) + 2 for fila in grilla for c in fila))
         sep = "+" + "+".join(["-" * col_w for _ in range(6)]) + "+"
         header = "| " + "Bloque (Horario)".ljust(col_w - 2) + " | " + " | ".join([d.center(col_w - 2) for d in dias]) + " |"
 
@@ -87,9 +89,9 @@ class Visualizer:
             "08:10-08:50", "08:50-09:30", "09:40-10:20", "10:20-11:00",
             "11:10-11:50", "11:50-12:30", "12:40-13:20", "13:20-14:00",
             "14:10-14:50", "14:50-15:30", "15:40-16:20", "16:20-17:00",
-            "17:10-17:50", "17:50-18:30", "18:40-19:20", "19:20-20:00"
+            "17:10-17:50", "17:50-18:30", "18:40-19:20"
         ]
-        total_b = 16
+        total_b = 15
         genes_prof = horario.obtener_por_profesor(profesor)
         grilla = [["---" for _ in range(5)] for _ in range(total_b)]
 
@@ -97,7 +99,7 @@ class Visualizer:
             d_idx = g.dia - 1
             for b in range(g.bloque, g.bloque + g.duracion):
                 if 1 <= b <= total_b and 0 <= d_idx < 5:
-                    grilla[b - 1][d_idx] = f"{g.asignatura[:14]} ({g.sala})"
+                    grilla[b - 1][d_idx] = f"{g.asignatura[:14]} {g.grupo} ({g.sala})"
 
         col_w = 25
         sep = "+" + "+".join(["-" * col_w for _ in range(6)]) + "+"
@@ -119,9 +121,9 @@ class Visualizer:
             "08:10-08:50", "08:50-09:30", "09:40-10:20", "10:20-11:00",
             "11:10-11:50", "11:50-12:30", "12:40-13:20", "13:20-14:00",
             "14:10-14:50", "14:50-15:30", "15:40-16:20", "16:20-17:00",
-            "17:10-17:50", "17:50-18:30", "18:40-19:20", "19:20-20:00"
+            "17:10-17:50", "17:50-18:30", "18:40-19:20"
         ]
-        total_b = 16
+        total_b = 15
         genes_sala = horario.obtener_por_sala(sala)
         grilla = [["---" for _ in range(5)] for _ in range(total_b)]
 
@@ -129,7 +131,7 @@ class Visualizer:
             d_idx = g.dia - 1
             for b in range(g.bloque, g.bloque + g.duracion):
                 if 1 <= b <= total_b and 0 <= d_idx < 5:
-                    grilla[b - 1][d_idx] = f"{g.asignatura[:11]} (N{g.nivel})"
+                    grilla[b - 1][d_idx] = f"{g.asignatura[:11]} {g.grupo} (N{g.nivel})"
 
         col_w = 25
         sep = "+" + "+".join(["-" * col_w for _ in range(6)]) + "+"

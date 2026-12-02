@@ -45,7 +45,7 @@ def main():
     loader = DataLoader()
     sesiones, salas = loader.extraer_datos()
     eda = loader.resumen_eda()
-    print(f" -> Asignaturas: {eda['total_asignaturas']} ({eda['total_sesiones']} sesiones de 2 bloques)")
+    print(f" -> Asignaturas: {eda['total_asignaturas']} ({eda['total_sesiones']} posiciones de sesión (2 o 3 bloques))")
     print(f" -> Docentes: {eda['total_profesores']} | Salas: {eda['total_salas']}")
 
     evaluador = FitnessEvaluator()
@@ -79,7 +79,8 @@ def main():
             "P_asig": p[1],
             "P_vent": p[2],
             "P_sal": p[3],
-            "P_disp": p[4], "P_cap": p[5], "P_tipo": p[6], "P_pref": p[7], "duros": m.duros,
+            "P_disp": p[4], "P_cap": p[5], "P_tipo": p[6], "P_pref": p[7], "P_tarde": p[8], "duros": m.duros,
+            "fitness_antes_reparacion": res["fitness_antes_reparacion"],
             "historial": res["historial"]
         })
         print(f"  • Semilla {s:>3d} | F(H): {m.fitness:.6f} | D(H): {m.distancia:5.2f} | P=[{p[0]}, {p[1]}, {p[2]}, {p[3]}] | Tiempo: {duracion:.2f} s")
@@ -94,7 +95,7 @@ def main():
         "P_sal": calcular_stats([r["P_sal"] for r in resultados_seeds]),
     }
 
-    for k in ("P_disp", "P_cap", "P_tipo", "P_pref", "duros"):
+    for k in ("P_disp", "P_cap", "P_tipo", "P_pref", "P_tarde", "duros"):
         stats[k] = calcular_stats([r[k] for r in resultados_seeds])
 
     # 4. Análisis del efecto de parámetros (Población, Mutación y Cruce)
@@ -127,12 +128,12 @@ def main():
     print(f"{'Distancia D(H)':<26} | {res_greedy['distancia']:<18.2f} | {stats['distancia'][0]:.2f} ± {stats['distancia'][1]:.2f}")
     print(f"{'Tiempo de Ejecución (s)':<26} | {res_greedy['tiempo_segundos']:<18.4f} | {stats['tiempo'][0]:.2f} ± {stats['tiempo'][1]:.2f}")
     print(f"{'Choques Docente (P_prof)':<26} | {p_gr['P_prof']:<18d} | {stats['P_prof'][0]:.1f} ± {stats['P_prof'][1]:.2f}")
-    print(f"{'Choques Nivel (P_asig)':<26} | {p_gr['P_asig']:<18d} | {stats['P_asig'][0]:.1f} ± {stats['P_asig'][1]:.2f}")
+    print(f"{'Choques Estud. (P_asig)':<26} | {p_gr['P_asig']:<18d} | {stats['P_asig'][0]:.1f} ± {stats['P_asig'][1]:.2f}")
     print(f"{'Ventanas Libres (P_vent)':<26} | {p_gr['P_vent']:<18d} | {stats['P_vent'][0]:.1f} ± {stats['P_vent'][1]:.2f}")
     print(f"{'Choques Sala (P_sal)':<26} | {p_gr['P_sal']:<18d} | {stats['P_sal'][0]:.1f} ± {stats['P_sal'][1]:.2f}")
     print("=" * 70)
 
-    for k in ("P_disp", "P_cap", "P_tipo", "P_pref", "duros"):
+    for k in ("P_disp", "P_cap", "P_tipo", "P_pref", "P_tarde", "duros"):
         print(f"{k:<26} | {p_gr[k]:<18d} | {stats[k][0]:.1f} ± {stats[k][1]:.2f}")
 
     # Curva ASCII de convergencia (Semilla 42)
@@ -171,7 +172,7 @@ def main():
     import matplotlib.pyplot as plt
     for r in resultados_seeds:
         plt.plot([h["generacion"] for h in r["historial"]], [h["mejor_fitness"] for h in r["historial"]], label=str(r["semilla"]))
-    plt.xlabel("Generación"); plt.ylabel("Fitness"); plt.legend(); plt.tight_layout()
+    plt.xlabel("Generación (antes de reparación final)"); plt.ylabel("Fitness"); plt.legend(); plt.tight_layout()
     plt.savefig("logs/curva_convergencia_5seeds.png"); plt.close()
     for nombre, valores in salida["analisis_parametros"].items():
         plt.bar(list(valores), list(valores.values())); plt.ylabel("Fitness"); plt.tight_layout()
