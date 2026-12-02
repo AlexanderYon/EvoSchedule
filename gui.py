@@ -113,7 +113,7 @@ class EvoScheduleGUI(tk.Tk):
         self.lbl_titulo.pack(anchor="w", pady=(0, 5))
         ttk.Label(panel_der, text="Capacidades por sala (20–65 cupos)").pack(anchor="w")
         ttk.Label(panel_der, text="Verde: clases paralelas compatibles | Rosado: choque en la vista.").pack(anchor="w")
-        ttk.Label(panel_der, text="Selecciona una celda para ver únicamente las clases de ese día y bloque.").pack(anchor="w", pady=(0, 5))
+        ttk.Label(panel_der, text="Selecciona una celda para ver las clases de ese día y bloque.").pack(anchor="w", pady=(0, 5))
         self.detalle = tk.Text(panel_der, height=6, wrap="word")
         self.detalle.pack(side=tk.BOTTOM, fill=tk.X)
         self.detalle.configure(state="disabled")
