@@ -3,14 +3,14 @@ Módulo de Algoritmo Baseline para EvoSchedule.
 Implementa el Algoritmo Voraz (Greedy Baseline) como método de referencia base:
 - Algoritmo constructivo secuencial: asigna cada sesión (duración de 2 o 3 bloques)
   en el mejor casillero disponible (día, bloque, sala) minimizando penalizaciones inmediatas.
-- Favorece la alternancia de días para sesiones de una misma asignatura (ej. Lunes y Miércoles).
+- Exige la alternancia de días para sesiones de una misma asignatura (ej. Lunes y Miércoles).
 - Criterio de selección local: First-Fit / Best-Fit voraz.
 - Evaluación formal con el FitnessEvaluator del problema.
 """
 
 import time
 from typing import List, Dict, Any
-from src.domain import TOTAL_BLOQUES, Horario, Asignacion, salas_compatibles, bloques_validos, dias_tardios, BLOQUE_TARDIO, MAX_DIAS_TARDIOS, docentes_de
+from src.domain import TOTAL_BLOQUES, Horario, Asignacion, salas_compatibles, bloques_validos, dias_tardios, BLOQUE_TARDIO, MAX_DIAS_TARDIOS, docentes_de, clave_repeticion
 from src.fitness import FitnessEvaluator
 from src.prerrequisitos import conflicto_estudiantes
 from src.ubicacion import buscar_ubicacion
@@ -109,18 +109,13 @@ class GreedyBaseline:
             mejor_slot = None
             menor_costo = float("inf")
 
-            # Identificar si ya existe una sesión previa de la misma asignatura
-            asig_base_id = asig.get("asig_id", asig["id"].split("_S")[0] if "_S" in asig["id"] else asig["id"])
-            dia_sesion_previa = None
-            for g in genes:
-                if g.duracion and g.id_asig.startswith(asig_base_id + "_"):
-                    dia_sesion_previa = g.dia
-                    break
-
-            # Orden de días: priorizar días distintos si ya hay una sesión asignada
-            if dia_sesion_previa is not None:
-                dias_orden = [d for d in range(1, self.dias + 1) if d != dia_sesion_previa] + [dia_sesion_previa]
-            else:
+            # Una teoría por sección y día; una práctica por grupo y día.
+            clave = clave_repeticion(asig["id"], asig.get("ramo", ""), asig.get("seccion"),
+                                     asig["nivel"], asig.get("requiere_lab", False), asig.get("grupo", ""))
+            ocupados = {g.dia for g in genes if g.duracion and g.clave_diaria() == clave}
+            dias_orden = [d for d in range(1, self.dias + 1) if d not in ocupados]
+            # Si no hay días distintos, conservar la carga e informar la infracción.
+            if not dias_orden:
                 dias_orden = list(range(1, self.dias + 1))
 
             # Indexar por día y entidad: mismo costo que recorrer todos los genes,
@@ -146,8 +141,7 @@ class GreedyBaseline:
                         + contar_choques(por_dia_docente[dia], bloque)
                         + contar_choques(por_dia_incompatible[dia], bloque))
                     costo_base += int((bloque <= 8) != asig.get("prefiere_manana", True))
-                    if dia_sesion_previa is not None and dia == dia_sesion_previa:
-                        costo_base += 5
+                    costo_base += 100 * int(dia in ocupados)
                     if costo_base >= menor_costo:
                         continue
                     for sala in candidatas:
@@ -201,7 +195,7 @@ class GreedyBaseline:
                 "P_asig": p[1],
                 "P_vent": p[2],
                 "P_sal": p[3],
-                "P_disp": p[4], "P_cap": p[5], "P_tipo": p[6], "P_pref": p[7], "P_tarde": p[8], "duros": horario.duros,
+                "P_disp": p[4], "P_cap": p[5], "P_tipo": p[6], "P_pref": p[7], "P_tarde": p[8], "P_repeticion": p[9], "duros": horario.duros,
             },
             "horario": horario
         }

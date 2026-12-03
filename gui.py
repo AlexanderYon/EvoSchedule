@@ -102,8 +102,6 @@ class EvoScheduleGUI(tk.Tk):
             lbl = ttk.Label(panel_izq, text=f"• {nombre}: --")
             lbl.pack(anchor="w")
             self.lbl_extras.append((nombre, lbl))
-        self.lbl_estado = ttk.Label(panel_izq, text="Estado: Esperando ejecución", foreground="#1565C0")
-        self.lbl_estado.pack(anchor="w", pady=(10, 0))
 
         # Panel principal derecho (Grilla de Horario)
         panel_der = ttk.Frame(self, padding=10)
@@ -112,8 +110,8 @@ class EvoScheduleGUI(tk.Tk):
         self.lbl_titulo = ttk.Label(panel_der, text="Horario Semanal", font=("Segoe UI", 12, "bold"))
         self.lbl_titulo.pack(anchor="w", pady=(0, 5))
         ttk.Label(panel_der, text="Capacidades por sala (20–65 cupos)").pack(anchor="w")
-        ttk.Label(panel_der, text="Verde: clases paralelas compatibles | Rosado: choque en la vista.").pack(anchor="w")
-        ttk.Label(panel_der, text="Selecciona una celda para ver las clases de ese día y bloque.").pack(anchor="w", pady=(0, 5))
+        ttk.Label(panel_der, text="Verde: clases paralelas compatibles | Rosado: choque o repetición diaria.").pack(anchor="w")
+        ttk.Label(panel_der, text="Selecciona una celda para ver únicamente las clases de ese día y bloque.").pack(anchor="w", pady=(0, 5))
         self.detalle = tk.Text(panel_der, height=6, wrap="word")
         self.detalle.pack(side=tk.BOTTOM, fill=tk.X)
         self.detalle.configure(state="disabled")
@@ -171,7 +169,7 @@ class EvoScheduleGUI(tk.Tk):
         t0 = time.time()
         # Parámetros fijos del algoritmo genético.
         pob, gens, mut, seed = 80, 40, 0.05, 123
-        self.lbl_estado.config(text="Ejecutando AG...")
+        self.lbl_tiempo.config(text="Ejecutando AG...")
         self.update_idletasks()
         ag = AlgoritmoGenetico(self.sesiones, self.salas, self.evaluador, tam_poblacion=pob, seed=seed, tasa_mutacion=mut, tipo_cruce="uniforme")
         res = ag.evolucionar(num_generaciones=gens, verbose=False)
@@ -193,14 +191,6 @@ class EvoScheduleGUI(tk.Tk):
         for (nombre, lbl), valor in zip(self.lbl_extras, p[4:]):
             lbl.config(text=f"• {nombre}: {valor}")
         self.resultados[metodo] = (self.horario_actual.clonar(), tiempo)
-        duros = self.horario_actual.duros
-        if self.horario_actual.distancia == 0:
-            self.lbl_estado.config(text="Estado: Óptimo Global Factible (0 violaciones)", foreground="#2E7D32")
-        elif duros == 0:
-            self.lbl_estado.config(text=f"Estado: Factible ({p[2]} ventanas)", foreground="#1565C0")
-        else:
-            self.lbl_estado.config(text=f"Estado: No factible ({duros} infracciones)", foreground="#C62828")
-
         self.actualizar_grilla()
 
     def actualizar_grilla(self):
@@ -238,11 +228,14 @@ class EvoScheduleGUI(tk.Tk):
                 if 1 <= b <= len(self.BLOQUES) and 1 <= g.dia <= 5:
                     tabla[b][g.dia].append(g)
 
+        from collections import Counter
+        repeticiones = Counter((g.clave_diaria(), g.dia) for g in self.horario_actual.sesiones_activas)
         for (b, d), celda in self.celdas.items():
             asigs = tabla[b][d]
             choque = any(a.comparte_estudiantes(c) or a.comparte_docente(c) or a.sala == c.sala
                          for a, c in combinations(asigs, 2))
-            color = "#ffe0df" if choque else "#dbf1df" if len(asigs) > 1 else "#e6f0fa" if asigs else "white"
+            repetida = any(repeticiones[g.clave_diaria(), g.dia] > 1 for g in asigs)
+            color = "#ffe0df" if choque or repetida else "#dbf1df" if len(asigs) > 1 else "#e6f0fa" if asigs else "white"
             self.colores_celdas[b, d] = color
             textos = []
             for g in asigs:

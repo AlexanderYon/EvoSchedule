@@ -3,14 +3,14 @@ Módulo de cálculo de penalizaciones, distancia al origen y función de aptitud
 para EvoSchedule, con la formulación actualizada de DESC_PROBLEMA.md.
 
 Formulación:
-- P(H) = [P_prof, P_asig, P_vent, P_sal, P_disp, P_cap, P_tipo, P_pref, P_tarde]
+- P(H) = [P_prof, P_asig, P_vent, P_sal, P_disp, P_cap, P_tipo, P_pref, P_tarde, P_repeticion]
 - D(H) = H + B/(1+B), con H infracciones duras y B penalización blanda.
 - F(H) = 1 / (1 + D(H))
 """
 
 import math
 from typing import Tuple, Dict, List
-from collections import defaultdict
+from collections import defaultdict, Counter
 from src.domain import Horario, Asignacion, CAPACIDADES, LABORATORIOS, dias_tardios, MAX_DIAS_TARDIOS, docentes_de
 
 
@@ -34,7 +34,7 @@ class FitnessEvaluator:
     # ===========================================================
     def evaluar_penalizaciones(self, horario: Horario) -> Tuple[int, ...]:
         """
-        Calcula las nueve penalizaciones del modelo.
+        Calcula las diez penalizaciones del modelo.
         Implementado de manera eficiente mediante agrupaciones indexadas por día y entidad.
         """
         genes = horario.sesiones_activas
@@ -104,7 +104,10 @@ class FitnessEvaluator:
         extras = [self.restricciones_sesion(g) for g in genes]
         p_disp, p_cap, p_tipo, p_pref = (sum(e[i] for e in extras) for i in range(4))
         p_tarde = sum(max(0, len(dias) - MAX_DIAS_TARDIOS) for dias in dias_tardios(genes).values())
-        return (p_prof, p_asig, p_vent, p_sal, p_disp, p_cap, p_tipo, p_pref, p_tarde)
+        # Una sesión cuenta una vez, aunque ocupe varios bloques.
+        repeticiones = Counter((g.clave_diaria(), g.dia) for g in genes)
+        p_repeticion = sum(n - 1 for n in repeticiones.values())
+        return (p_prof, p_asig, p_vent, p_sal, p_disp, p_cap, p_tipo, p_pref, p_tarde, p_repeticion)
 
     @staticmethod
     def restricciones_sesion(g):
@@ -131,7 +134,8 @@ class FitnessEvaluator:
 
         # Prioridad estricta: la parte blanda está acotada a [0, 1).
         # Cada violación dura aumenta la distancia al menos una unidad.
-        duros = p_prof + p_asig + p_sal + p_disp + p_cap + p_tipo + p_tarde
+        p_repeticion = penalizaciones[9] if len(penalizaciones) > 9 else 0
+        duros = p_prof + p_asig + p_sal + p_disp + p_cap + p_tipo + p_tarde + p_repeticion
         blando = math.sqrt(w_vent * p_vent ** 2 + 0.05 * p_pref ** 2)
         return duros + blando / (1 + blando)
 

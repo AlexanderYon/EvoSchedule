@@ -221,6 +221,27 @@ class AlgoritmoGenetico:
             b.dia, b.bloque = a.dia, a.bloque
             if a.sala == b.sala:
                 b.sala = random.choice([s for s in salas_compatibles(self.salas, b.estudiantes, b.requiere_lab, b.salas_permitidas) if s != a.sala])
+        # Distribuir cada actividad en días distintos, conservando las parejas.
+        usados = defaultdict(set)
+        procesados = set()
+        for g in horario.sesiones_activas:
+            if g.paralelo:
+                if g.paralelo in procesados:
+                    continue
+                procesados.add(g.paralelo)
+                unidad = pares[g.paralelo]
+            else:
+                unidad = [g]
+            claves = {x.clave_diaria() for x in unidad}
+            dias_libres = [d for d in range(1, self.dias+1)
+                           if all(d != x.dia_no_disponible for x in unidad)
+                           and all(d not in usados[c] for c in claves)]
+            # Si no hay día libre, mantener la sesión y penalizar la repetición.
+            dia = g.dia if g.dia in dias_libres or not dias_libres else random.choice(dias_libres)
+            for x in unidad:
+                x.dia = dia
+            for c in claves:
+                usados[c].add(dia)
         tardias = defaultdict(Counter)
         for g in horario.sesiones_activas:
             if g.bloque + g.duracion - 1 >= BLOQUE_TARDIO:
@@ -265,23 +286,10 @@ class AlgoritmoGenetico:
                     if not g.duracion:
                         continue
                     otros = [x for x in candidato.sesiones_activas if x is not g]
-                    tardes = {x.dia for x in otros if x.nivel == g.nivel and x.bloque+x.duracion-1 >= BLOQUE_TARDIO}
-                    opciones = salas_compatibles(self.salas, g.estudiantes, g.requiere_lab, g.salas_permitidas) or self.salas
-                    mejor_slot, mejor_costo = None, float('inf')
-                    for dia in range(1, self.dias+1):
-                        if dia == g.dia_no_disponible:
-                            continue
-                        for bloque in bloques_validos(self.total_bloques, g.duracion):
-                            if bloque+g.duracion-1 >= BLOQUE_TARDIO and dia not in tardes and len(tardes) >= MAX_DIAS_TARDIOS:
-                                continue
-                            coinciden = [x for x in otros if x.dia == dia and x.bloque < bloque+g.duracion and bloque < x.bloque+x.duracion]
-                            base = sum(int(x.comparte_estudiantes(g))+int(x.comparte_docente(g)) for x in coinciden)*100 + int((bloque<=8) != g.prefiere_manana)
-                            for sala in opciones:
-                                costo = base + 100*sum(x.sala == sala for x in coinciden)
-                                if costo < mejor_costo:
-                                    mejor_slot, mejor_costo = (dia,bloque,sala), costo
-                    if mejor_slot:
-                        g.dia,g.bloque,g.sala = mejor_slot
+                    ubicacion = buscar_ubicacion([g], otros, self.salas, self.total_bloques, self.dias)
+                    if ubicacion is not None:
+                        g.dia, g.bloque, espacios = ubicacion
+                        g.sala = espacios[0]
                 self.normalizar(candidato)
                 self.evaluador.evaluar(candidato)
                 return candidato
@@ -311,11 +319,12 @@ class AlgoritmoGenetico:
             conflictos = defaultdict(int)
             for i, a in enumerate(activas):
                 for b in activas[i+1:]:
+                    n = int(a.dia == b.dia and a.clave_diaria() == b.clave_diaria())
                     if a.solapa_con(b):
-                        n = int(a.comparte_docente(b)) + int(a.comparte_estudiantes(b)) + int(a.sala == b.sala)
-                        if n:
-                            conflictos[a.paralelo or a.id_asig] += n
-                            conflictos[b.paralelo or b.id_asig] += n
+                        n += int(a.comparte_docente(b)) + int(a.comparte_estudiantes(b)) + int(a.sala == b.sala)
+                    if n:
+                        conflictos[a.paralelo or a.id_asig] += n
+                        conflictos[b.paralelo or b.id_asig] += n
             for clave in sorted(conflictos, key=conflictos.get, reverse=True):
                 unidad = grupos[clave]
                 ids = {g.id_asig for g in unidad}
@@ -413,7 +422,7 @@ class AlgoritmoGenetico:
             "P_prof": p[0],
             "P_asig": p[1],
             "P_vent": p[2],
-            "P_sal": p[3], "P_disp": p[4], "P_cap": p[5], "P_tipo": p[6], "P_pref": p[7], "P_tarde": p[8], "duros": p0.duros
+            "P_sal": p[3], "P_disp": p[4], "P_cap": p[5], "P_tipo": p[6], "P_pref": p[7], "P_tarde": p[8], "P_repeticion": p[9], "duros": p0.duros
         }
         self.historial.append(entry)
 

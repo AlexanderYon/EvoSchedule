@@ -79,7 +79,7 @@ def main():
             "P_asig": p[1],
             "P_vent": p[2],
             "P_sal": p[3],
-            "P_disp": p[4], "P_cap": p[5], "P_tipo": p[6], "P_pref": p[7], "P_tarde": p[8], "duros": m.duros,
+            "P_disp": p[4], "P_cap": p[5], "P_tipo": p[6], "P_pref": p[7], "P_tarde": p[8], "P_repeticion": p[9], "duros": m.duros,
             "fitness_antes_reparacion": res["fitness_antes_reparacion"],
             "historial": res["historial"]
         })
@@ -95,7 +95,7 @@ def main():
         "P_sal": calcular_stats([r["P_sal"] for r in resultados_seeds]),
     }
 
-    for k in ("P_disp", "P_cap", "P_tipo", "P_pref", "P_tarde", "duros"):
+    for k in ("P_disp", "P_cap", "P_tipo", "P_pref", "P_tarde", "P_repeticion", "duros"):
         stats[k] = calcular_stats([r[k] for r in resultados_seeds])
 
     # 4. Análisis del efecto de parámetros (Población, Mutación y Cruce)
@@ -133,7 +133,7 @@ def main():
     print(f"{'Choques Sala (P_sal)':<26} | {p_gr['P_sal']:<18d} | {stats['P_sal'][0]:.1f} ± {stats['P_sal'][1]:.2f}")
     print("=" * 70)
 
-    for k in ("P_disp", "P_cap", "P_tipo", "P_pref", "P_tarde", "duros"):
+    for k in ("P_disp", "P_cap", "P_tipo", "P_pref", "P_tarde", "P_repeticion", "duros"):
         print(f"{k:<26} | {p_gr[k]:<18d} | {stats[k][0]:.1f} ± {stats[k][1]:.2f}")
 
     # Curva ASCII de convergencia (Semilla 42)

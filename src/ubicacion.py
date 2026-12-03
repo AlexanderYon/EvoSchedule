@@ -9,6 +9,9 @@ def buscar_ubicacion(unidad, otros, salas, total_bloques, dias=5):
     Las sesiones de una pareja tienen salas distintas. Los demás genes no
     se modifican. Se respetan duración, disponibilidad, capacidad y tardes.
     """
+    otros = [g for g in otros if g.duracion > 0]
+    claves = {g.clave_diaria() for g in unidad}
+    dias_ocupados = {g.dia for g in otros if g.clave_diaria() in claves}
     duracion = unidad[0].duracion
     nivel = unidad[0].nivel
     tardes = {g.dia for g in otros if g.nivel == nivel and
@@ -19,7 +22,7 @@ def buscar_ubicacion(unidad, otros, salas, total_bloques, dias=5):
     mejor = None
     mejor_costo = (float('inf'), float('inf'))
     for dia in range(1, dias+1):
-        if any(dia == g.dia_no_disponible for g in unidad):
+        if dia in dias_ocupados or any(dia == g.dia_no_disponible for g in unidad):
             continue
         for bloque in bloques_validos(total_bloques, duracion):
             if (bloque + duracion - 1 >= BLOQUE_TARDIO and dia not in tardes

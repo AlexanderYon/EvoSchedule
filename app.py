@@ -110,7 +110,7 @@ class EvoScheduleApp:
         print(f" - Choques Estudiantes:       {p_gr['P_asig']}")
         print(f" - Ventanas Libres:     {p_gr['P_vent']}")
         print(f" - Choques de Sala:     {p_gr['P_sal']}")
-        print(f" - Disponibilidad/capacidad/tipo/preferencias: {[p_gr[k] for k in ('P_disp','P_cap','P_tipo','P_pref','P_tarde')]}")
+        print(f" - Disponibilidad/capacidad/tipo/preferencias/tardes/repeticiones: {[p_gr[k] for k in ('P_disp','P_cap','P_tipo','P_pref','P_tarde','P_repeticion')]}")
         print(f" - Estado del Horario:  {estado_gr}")
         input("\nPresione Enter para volver al menú...")
 
@@ -174,7 +174,7 @@ class EvoScheduleApp:
         print(f" • Distancia D(H):      {self.mejor_horario.distancia:.2f}")
         print(f" • Penalizaciones:     P_prof={p[0]}, P_asig={p[1]}, P_vent={p[2]}, P_sal={p[3]}")
 
-        print(f" • Disponibilidad/capacidad/tipo/preferencias: {p[4:]}")
+        print(f" • Disponibilidad/capacidad/tipo/preferencias/tardes/repeticiones: {p[4:]}")
         if self.mejor_horario.distancia == 0:
             estado_ga = "ÓPTIMO GLOBAL FACTIBLE (0 violaciones)"
         elif self.mejor_horario.duros == 0:
@@ -249,7 +249,7 @@ class EvoScheduleApp:
                     "p_asig": self.mejor_horario.penalizaciones[1],
                     "p_vent": self.mejor_horario.penalizaciones[2],
                     "p_sal": self.mejor_horario.penalizaciones[3],
-                    "p_disp": self.mejor_horario.penalizaciones[4], "p_cap": self.mejor_horario.penalizaciones[5], "p_tipo": self.mejor_horario.penalizaciones[6], "p_pref": self.mejor_horario.penalizaciones[7], "p_tarde": self.mejor_horario.penalizaciones[8],
+                    "p_disp": self.mejor_horario.penalizaciones[4], "p_cap": self.mejor_horario.penalizaciones[5], "p_tipo": self.mejor_horario.penalizaciones[6], "p_pref": self.mejor_horario.penalizaciones[7], "p_tarde": self.mejor_horario.penalizaciones[8], "p_repeticion": self.mejor_horario.penalizaciones[9],
                 },
                 "total_asignaturas": len(datos_export),
                 "horario": datos_export

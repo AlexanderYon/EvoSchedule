@@ -12,7 +12,7 @@ b = (0, 0, 200, 0, 0, 0, 0, 200)
 assert f.calcular_fitness(f.calcular_distancia(b)) > f.calcular_fitness(f.calcular_distancia(a))
 g = Asignacion('A', 'Prueba', 'P', 1, 2, 1, 9, 'A3', 66, True, 1, True)
 assert f.restricciones_sesion(g) == (1, 1, 1, 1)
-assert f.evaluar_penalizaciones(Horario([g]))[4:] == (1, 1, 1, 1, 0)
+assert f.evaluar_penalizaciones(Horario([g]))[4:] == (1, 1, 1, 1, 0, 0)
 assert g.clonar() == g
 loader = DataLoader(); sesiones, salas = loader.extraer_datos()
 assert loader.capacidades["A3"] == 40 and loader.capacidades["LAB-Q"] == 20
@@ -161,3 +161,27 @@ for h in [greedy, r['mejor_individuo'], *ag.poblacion]:
             assert [g.duracion for g in ed if g.seccion == sec and g.grupo == grupo] == [2, 2]
 print('Pruebas de paralelismo y docentes de Estructura de Datos correctas.')
 assert r['mejor_individuo'].duros <= r['historial'][-1]['duros']
+
+# Repetición diaria: no confundir sesiones independientes con bloques de una clase.
+a = Asignacion('ASIG_01_S1', 'Teoría S1', 'P', 1, 3, 1, 1, 'A6', ramo='ejemplo', seccion=1)
+b = a.clonar(); b.id_asig = 'ASIG_01_S2'; b.bloque = 4
+assert f.evaluar_penalizaciones(Horario([a]))[9] == 0
+assert f.evaluar_penalizaciones(Horario([a,b]))[9] == 1
+b.dia = 2
+assert f.evaluar_penalizaciones(Horario([a,b]))[9] == 0
+b.dia = 1; b.seccion = 2; b.id_asig = 'ASIG_02_S1'
+assert f.evaluar_penalizaciones(Horario([a,b]))[9] == 0
+lab = a.clonar(); lab.id_asig = 'ASIG_01_L1_G1'; lab.requiere_lab = True; lab.grupo = 'G1'; lab.bloque = 4; lab.duracion = 2
+assert f.evaluar_penalizaciones(Horario([a,lab]))[9] == 0
+lab2 = lab.clonar(); lab2.id_asig = 'ASIG_01_L2_G1'; lab2.bloque = 6
+assert f.evaluar_penalizaciones(Horario([lab,lab2]))[9] == 1
+lab2.id_asig = 'ASIG_01_L1_G2'; lab2.grupo = 'G2'
+assert f.evaluar_penalizaciones(Horario([lab,lab2]))[9] == 0
+b = a.clonar(); b.id_asig = 'ASIG_01_S3'; b.duracion = 0
+assert f.evaluar_penalizaciones(Horario([a,b]))[9] == 0
+assert f.calcular_distancia((0,0,0,0,0,0,0,0,0,1)) == 1
+for h in [greedy, r['mejor_individuo'], *ag.poblacion]:
+    claves = [(g.clave_diaria(), g.dia) for g in h.sesiones_activas]
+    assert len(claves) == len(set(claves))
+    assert h.penalizaciones[9] == 0
+print('Pruebas de repetición diaria correctas para todas las asignaturas.')

@@ -11,6 +11,15 @@ from dataclasses import dataclass, field
 from typing import List, Tuple, Optional
 from src.prerrequisitos import conflicto_estudiantes
 from functools import lru_cache
+import re
+
+@lru_cache(maxsize=None)
+def clave_repeticion(id_asig, ramo, seccion, nivel, requiere_lab=False, grupo=""):
+    """Identidad de sección y actividad, sin número de sesión semanal."""
+    base = re.sub(r"_(?:S\d+|L\d+_G\d+)$", "", id_asig)
+    return (nivel, base if base != id_asig else (ramo or base), seccion,
+            requiere_lab, grupo if requiere_lab else "")
+
 
 
 # Capacidades por espacio físico. LAB-E1 y LAB-E2 son salas distintas.
@@ -74,6 +83,10 @@ class Asignacion:
     seccion: Optional[int] = None
     paralelo: str = ""  # Sesiones de Cálculo y Ecuaciones que deben coincidir.
 
+    def clave_diaria(self):
+        return clave_repeticion(self.id_asig, self.ramo, self.seccion, self.nivel,
+                                self.requiere_lab, self.grupo)
+
     def comparte_docente(self, otra):
         return bool(docentes_de(self.profesor) & docentes_de(otra.profesor))
 
@@ -114,14 +127,14 @@ class Horario:
     H = { t_1, t_2, ..., t_m }
     """
     genes: List[Asignacion] = field(default_factory=list)
-    penalizaciones: Optional[Tuple[int, ...]] = None  # (prof, nivel, ventanas, sala, disponibilidad, capacidad, tipo, preferencias, dias tardíos)
+    penalizaciones: Optional[Tuple[int, ...]] = None  # (prof, nivel, ventanas, sala, disponibilidad, capacidad, tipo, preferencias, días tardíos, repetición diaria)
     distancia: float = float('inf')  # D(H)
     fitness: float = 0.0             # F(H)
 
     @property
     def duros(self) -> int:
         p = self.penalizaciones
-        return sum(p[i] for i in (0, 1, 3, 4, 5, 6, 8) if i < len(p)) if p else 0
+        return sum(p[i] for i in (0, 1, 3, 4, 5, 6, 8, 9) if i < len(p)) if p else 0
 
     @property
     def sesiones_activas(self):
